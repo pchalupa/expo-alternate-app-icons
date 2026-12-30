@@ -1,12 +1,9 @@
 import { AndroidConfig, withAndroidManifest } from '@expo/config-plugins';
-import { type ExpoConfig, type Android } from '@expo/config-types';
+import { type ExpoConfig } from '@expo/config-types';
 
 import { toPascalCase, toSnakeCase } from '../utils';
 
-type AndroidIntentFilters = NonNullable<Android['intentFilters']>;
-
 const { getMainApplicationOrThrow, getMainActivityOrThrow } = AndroidConfig.Manifest;
-const { default: renderIntentFilters, getIntentFilters } = AndroidConfig.IntentFilters;
 
 type ActivityAlias = AndroidConfig.Manifest.ManifestActivity;
 
@@ -15,13 +12,11 @@ type ApplicationWithAliases = AndroidConfig.Manifest.ManifestApplication & {
 };
 
 export function withAndroidManifestUpdate(config: ExpoConfig, alternateIconNames: string[]) {
-  const intentFilters = getIntentFilters(config);
-
   config = withAndroidManifest(config, (config) => {
     const mainApplication = getMainApplicationOrThrow(config.modResults) as ApplicationWithAliases;
     const mainActivity = getMainActivityOrThrow(config.modResults);
 
-    // Remove MAIN, LAUNCHER from the base MainActivity (not show icon, never be disabled)
+    // MainActivity is never disabled: it handles the links, and the aliases below only show the icons
     if (mainActivity['intent-filter']) {
       mainActivity['intent-filter'] = mainActivity['intent-filter'].filter((intentFilter: any) => {
         const isMain = intentFilter.action?.some(
@@ -35,14 +30,14 @@ export function withAndroidManifestUpdate(config: ExpoConfig, alternateIconNames
     }
 
     // Add default alias (default app icon, can safely be disabled)
-    addActivityAliasToMainApplication(mainApplication, 'Default', intentFilters, true);
+    addActivityAliasToMainApplication(mainApplication, 'Default', true);
 
     // Add alternate aliases (alternate app icons)
     for (const name of alternateIconNames) {
       if (toPascalCase(name) === 'Default') {
         throw new Error('Alternate icon name "Default" is reserved.');
       }
-      addActivityAliasToMainApplication(mainApplication, name, intentFilters, false);
+      addActivityAliasToMainApplication(mainApplication, name, false);
     }
 
     return config;
@@ -54,7 +49,6 @@ export function withAndroidManifestUpdate(config: ExpoConfig, alternateIconNames
 function addActivityAliasToMainApplication(
   mainApplication: ApplicationWithAliases,
   iconName: string,
-  intentFilters?: AndroidIntentFilters,
   isDefaultAlias: boolean = false,
 ) {
   const activityAlias: ActivityAlias = {
@@ -70,7 +64,6 @@ function addActivityAliasToMainApplication(
         action: [{ $: { 'android:name': 'android.intent.action.MAIN' } }],
         category: [{ $: { 'android:name': 'android.intent.category.LAUNCHER' } }],
       },
-      ...renderIntentFilters(intentFilters ?? []),
     ],
   };
 
